@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Sistem Parkir Otomatis</title>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f3f6fa;
+    color: #222;
+}
+
+.container {
+    max-width: 600px;
+    margin: auto;
+    padding: 20px;
+}
+
+h1 {
+    text-align: center;
+    margin-bottom: 5px;
+}
+
+.subtitle {
+    text-align: center;
+    color: #666;
+    margin-bottom: 20px;
+}
+
+.card {
+    background: white;
+    padding: 20px;
+    border-radius: 16px;
+    margin-bottom: 15px;
+    box-shadow: 0 3px 12px rgba(0,0,0,.08);
+}
+
+label {
+    display: block;
+    font-weight: bold;
+    margin-top: 12px;
+    margin-bottom: 6px;
+}
+
+input {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid #ccc;
+    border-radius: 10px;
+    font-size: 16px;
+}
+
+button {
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: 10px;
+    font-size: 16px;
+    font-weight: bold;
+    margin-top: 10px;
+    cursor: pointer;
+}
+
+.btn-camera {
+    background: #111;
+    color: white;
+}
+
+.btn-hitung {
+    background: #198754;
+    color: white;
+}
+
+.btn-reset {
+    background: #dc3545;
+    color: white;
+}
+
+.btn-simpan {
+    background: #0d6efd;
+    color: white;
+}
+
+video {
+    width: 100%;
+    border-radius: 12px;
+    margin-top: 10px;
+    background: #000;
+    display: none;
+}
+
+canvas {
+    display: none;
+}
+
+#status {
+    text-align: center;
+    margin-top: 10px;
+    font-weight: bold;
+}
+
+.hasil {
+    background: #e9f7ef;
+    border-radius: 12px;
+    padding: 15px;
+    margin-top: 15px;
+}
+
+.hasil p {
+    margin: 8px 0;
+    font-size: 17px;
+}
+
+.riwayat-item {
+    border-bottom: 1px solid #ddd;
+    padding: 10px 0;
+}
+
+.riwayat-item:last-child {
+    border-bottom: none;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>🚗 Sistem Parkir</h1>
+<div class="subtitle">Parkir Otomatis dengan OCR Plat Nomor</div>
+
+<div class="card">
+
+<h2>🎫 Kartu Parkir</h2>
+
+<label>Nomor Kartu</label>
+<input type="text" id="nomorKartu" readonly>
+
+<label>Tanggal</label>
+<input type="text" id="tanggal" readonly>
+
+<label>Nomor Plat</label>
+<input type="text" id="plat" placeholder="Contoh: B 1234 ABC">
+
+<button class="btn-camera" onclick="bukaKamera()">
+📷 Scan Plat dengan Kamera
+</button>
+
+<video id="video" autoplay playsinline></video>
+
+<button class="btn-camera" id="ambilBtn" onclick="ambilFoto()" style="display:none">
+📸 Ambil Foto Plat
+</button>
+
+<canvas id="canvas"></canvas>
+
+<div id="status"></div>
+
+</div>
+
+<div class="card">
+
+<h2>⏱️ Data Parkir</h2>
+
+<label>Jam Masuk</label>
+<input type="time" id="jamMasuk">
+
+<label>Jam Keluar</label>
+<input type="time" id="jamKeluar">
+
+<label>Tarif per Jam (Rp)</label>
+<input type="number" id="tarif" value="5000">
+
+<button class="btn-hitung" onclick="hitungParkir()">
+💰 Hitung Biaya Parkir
+</button>
+
+</div>
+
+<div class="card">
+
+<h2>📋 Hasil</h2>
+
+<div id="hasil" class="hasil" style="display:none">
+
+<p><b>Nomor Plat:</b> <span id="hasilPlat">-</span></p>
+
+<p><b>Jam Masuk:</b> <span id="hasilMasuk">-</span></p>
+
+<p><b>Jam Keluar:</b> <span id="hasilKeluar">-</span></p>
+
+<p><b>Durasi:</b> <span id="hasilDurasi">-</span></p>
+
+<p><b>Total Biaya:</b> Rp <span id="hasilTotal">0</span></p>
+
+</div>
+
+<button class="btn-simpan" onclick="simpanData()">
+💾 Simpan Data
+</button>
+
+<button class="btn-reset" onclick="resetData()">
+🔄 Reset
+</button>
+
+</div>
+
+<div class="card">
+
+<h2>📜 Riwayat Parkir</h2>
+
+<div id="riwayat">
+Belum ada data parkir.
+</div>
+
+</div>
+
+</div>
+
+
+<script>
+
+// ===============================
+// NOMOR KARTU OTOMATIS
+// ===============================
+
+function buatNomorKartu() {
+
+    let nomor =
+        "PKR-" +
+        Date.now().toString().slice(-6);
+
+    document.getElementById("nomorKartu").value = nomor;
+}
+
+
+// ===============================
+// TANGGAL OTOMATIS
+// ===============================
+
+function tanggalOtomatis() {
+
+    let sekarang = new Date();
+
+    let tanggal =
+        sekarang.toLocaleDateString("id-ID", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric"
+        });
+
+    document.getElementById("tanggal").value = tanggal;
+}
+
+
+// ===============================
+// JAM MASUK OTOMATIS
+// ===============================
+
+function jamSekarang() {
+
+    let sekarang = new Date();
+
+    let jam =
+        String(sekarang.getHours()).padStart(2, "0");
+
+    let menit =
+        String(sekarang.getMinutes()).padStart(2, "0");
+
+    document.getElementById("jamMasuk").value =
+        jam + ":" + menit;
+}
+
+
+// ===============================
+// KAMERA
+// ===============================
+
+let stream = null;
+
+async function bukaKamera() {
+
+    const video = document.getElementById("video");
+    const tombol = document.getElementById("ambilBtn");
+    const status = document.getElementById("status");
+
+    try {
+
+        stream = await navigator.mediaDevices.getUserMedia({
+            video: {
+                facingMode: {
+                    ideal: "environment"
+                }
+            },
+            audio: false
+        });
+
+        video.srcObject = stream;
+        video.style.display = "block";
+        tombol.style.display = "block";
+
+        status.innerHTML =
+            "📷 Kamera aktif. Arahkan ke plat nomor.";
+
+    } catch (error) {
+
+        status.innerHTML =
+            "❌ Kamera tidak dapat digunakan. Izinkan akses kamera.";
+
+        console.error(error);
+    }
+}
+
+
+// ===============================
+// AMBIL FOTO
+// ===============================
+
+async function ambilFoto() {
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const status = document.getElementById("status");
+
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    const ctx = canvas.getContext("2d");
+
+    ctx.drawImage(
+        video,
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+
+    status.innerHTML =
+        "🔍 Membaca plat nomor...";
+
+    try {
+
+        const hasil =
+            await Tesseract.recognize(
+                canvas,
+                "eng",
+                {
+                    logger: m => {
+
+                        if (m.status === "recognizing text") {
+
+                            status.innerHTML =
+                                "🔍 Membaca: " +
+                                Math.round(m.progress * 100) +
+                                "%";
+
+                        }
+                    }
+                }
+            );
+
+        let teks = hasil.data.text;
+
+        // Bersihkan hasil OCR
+        teks = teks
+            .replace(/[^A-Za-z0-9 ]/g, "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .toUpperCase();
+
+        document.getElementById("plat").value = teks;
+
+        status.innerHTML =
+            "✅ Plat terbaca: " + teks;
+
+    } catch (error) {
+
+        status.innerHTML =
+            "❌ Gagal membaca plat.";
+
+        console.error(error);
+    }
+}
+
+
+// ===============================
+// HITUNG PARKIR
+// ===============================
+
+function hitungParkir() {
+
+    let plat =
+        document.getElementById("plat").value;
+
+    let masuk =
+        document.getElementById("jamMasuk").value;
+
+    let keluar =
+        document.getElementById("jamKeluar").value;
+
+    let tarif =
+        Number(document.getElementById("tarif").value);
+
+    if (!plat) {
+
+        alert("Masukkan atau scan nomor plat!");
+
+        return;
+    }
+
+    if (!masuk || !keluar) {
+
+        alert("Isi jam masuk dan jam keluar!");
+
+        return;
+    }
+
+    if (!tarif || tarif <= 0) {
+
+        alert("Masukkan tarif parkir!");
+
+        return;
+    }
+
+
+    let [jamM, menitM] =
+        masuk.split(":").map(Number);
+
+    let [jamK, menitK] =
+        keluar.split(":").map(Number);
+
+
+    let totalMenitMasuk =
+        jamM * 60 + menitM;
+
+    let totalMenitKeluar =
+        jamK * 60 + menitK;
+
+
+    if (totalMenitKeluar <= totalMenitMasuk) {
+
+        alert(
+            "Jam keluar harus lebih besar dari jam masuk!"
+        );
+
+        return;
+    }
+
+
+    let durasiMenit =
+        totalMenitKeluar -
+        totalMenitMasuk;
+
+
+    // Pembulatan per jam
+    let jamTagih =
+        Math.ceil(durasiMenit / 60);
+
+
+    let total =
+        jamTagih * tarif;
+
+
+    document.getElementById("hasil").style.display =
+        "block";
+
+
+    document.getElementById("hasilPlat").innerText =
+        plat;
+
+    document.getElementById("hasilMasuk").innerText =
+        masuk;
+
+    document.getElementById("hasilKeluar").innerText =
+        keluar;
+
+    document.getElementById("hasilDurasi").innerText =
+        jamTagih + " jam (" +
+        durasiMenit +
+        " menit)";
+
+    document.getElementById("hasilTotal").innerText =
+        total.toLocaleString("id-ID");
+}
+
+
+// ===============================
+// SIMPAN DATA
+// ===============================
+
+function simpanData() {
+
+    let plat =
+        document.getElementById("plat").value;
+
+    let masuk =
+        document.getElementById("jamMasuk").value;
+
+    let keluar =
+        document.getElementById("jamKeluar").value;
+
+    let total =
+        document.getElementById("hasilTotal").innerText;
+
+    if (!plat || !masuk || !keluar || !total) {
+
+        alert("Hitung biaya terlebih dahulu!");
+
+        return;
+    }
+
+
+    let data =
+        JSON.parse(
+            localStorage.getItem("riwayatParkir")
+        ) || [];
+
+
+    data.push({
+
+        kartu:
+            document.getElementById("nomorKartu").value,
+
+        tanggal:
+            document.getElementById("tanggal").value,
+
+        plat: plat,
+
+        masuk: masuk,
+
+        keluar: keluar,
+
+        total: total
+
+    });
+
+
+    localStorage.setItem(
+        "riwayatParkir",
+        JSON.stringify(data)
+    );
+
+
+    tampilkanRiwayat();
+
+    alert("✅ Data parkir berhasil disimpan!");
+
+    buatNomorKartu();
+}
+
+
+// ===============================
+// TAMPILKAN RIWAYAT
+// ===============================
+
+function tampilkanRiwayat() {
+
+    let data =
+        JSON.parse(
+            localStorage.getItem("riwayatParkir")
+        ) || [];
+
+
+    let area =
+        document.getElementById("riwayat");
+
+
+    if (data.length === 0) {
+
+        area.innerHTML =
+            "Belum ada data parkir.";
+
+        return;
+    }
+
+
+    area.innerHTML = "";
+
+
+    data.reverse().forEach(item => {
+
+        let div =
+            document.createElement("div");
+
+        div.className =
+            "riwayat-item";
+
+        div.innerHTML = `
+
+            <b>🚗 ${item.plat}</b><br>
+
+            🎫 ${item.kartu}<br>
+
+            📅 ${item.tanggal}<br>
+
+            ⏰ ${item.masuk} - ${item.keluar}<br>
+
+            💰 Rp ${item.total}
+
+        `;
+
+        area.appendChild(div);
+
+    });
+}
+
+
+// ===============================
+// RESET
+// ===============================
+
+function resetData() {
+
+    document.getElementById("plat").value = "";
+
+    document.getElementById("jamKeluar").value = "";
+
+    document.getElementById("hasil").style.display =
+        "none";
+
+    document.getElementById("status").innerHTML =
+        "";
+
+    buatNomorKartu();
+
+    jamSekarang();
+}
+
+
+// ===============================
+// MULAI APLIKASI
+// ===============================
+
+buatNomorKartu();
+
+tanggalOtomatis();
+
+jamSekarang();
+
+tampilkanRiwayat();
+
+</script>
+
+</body>
+  </html>
