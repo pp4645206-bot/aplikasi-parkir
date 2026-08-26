@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ParkirKu - Sistem Parkir</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f5f7fb;color:#172033}
+button,input,select{font:inherit}
+button{cursor:pointer;border:0}
+.app{display:flex;min-height:100vh}
+.sidebar{width:230px;background:#111827;color:white;padding:20px;position:fixed;height:100vh}
+.logo{font-size:23px;font-weight:bold;margin-bottom:30px}
+.nav button{width:100%;background:none;color:#cbd5e1;text-align:left;padding:13px;border-radius:9px;margin-bottom:5px}
+.nav button:hover,.nav .active{background:#2563eb;color:white}
+.main{margin-left:230px;width:calc(100% - 230px);padding:25px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}
+.page{display:none}
+.page.active{display:block}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:15px}
+.stat{background:white;padding:20px;border-radius:15px;box-shadow:0 2px 10px #0000000d}
+.stat small{color:#64748b}
+.stat b{display:block;font-size:28px;margin-top:8px}
+.card{background:white;border-radius:15px;padding:20px;margin-bottom:18px;box-shadow:0 2px 10px #0000000d}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+label{font-weight:bold;display:block;margin:10px 0 6px}
+input,select{width:100%;padding:12px;border:1px solid #d1d5db;border-radius:9px;background:white}
+.btn{padding:12px 16px;border-radius:9px;margin:5px 3px 0 0;color:white}
+.blue{background:#2563eb}.green{background:#16a34a}.red{background:#dc2626}
+.orange{background:#f59e0b}.dark{background:#111827}
+table{width:100%;border-collapse:collapse}
+th,td{padding:12px;border-bottom:1px solid #e5e7eb;text-align:left}
+.badge{padding:5px 9px;border-radius:20px;font-size:12px;background:#dcfce7;color:#166534}
+.badge.red{background:#fee2e2;color:#991b1b}
+video{width:100%;max-height:350px;background:#000;border-radius:12px;display:none;margin-top:10px}
+canvas{display:none}
+#preview{width:100%;border-radius:12px;display:none;margin-top:10px}
+.status{padding:10px;background:#eff6ff;color:#1d4ed8;border-radius:8px;margin-top:10px}
+.modal{position:fixed;inset:0;background:#0008;display:none;align-items:center;justify-content:center;padding:15px}
+.modalbox{background:white;padding:22px;border-radius:15px;width:100%;max-width:500px}
+.ticket{border:2px dashed #777;padding:20px;margin-top:15px}
+.total{font-size:30px;font-weight:bold;color:#16a34a}
+@media(max-width:800px){
+.sidebar{width:65px;padding:10px}
+.logo{font-size:0}
+.logo:first-letter{font-size:25px}
+.nav button{font-size:0;text-align:center}
+.nav button:first-letter{font-size:20px}
+.main{margin-left:65px;width:calc(100% - 65px);padding:12px}
+.cards{grid-template-columns:1fr 1fr}
+.grid{grid-template-columns:1fr}
+}
+@media(max-width:500px){
+.cards{grid-template-columns:1fr}
+.top h1{font-size:21px}
+table{font-size:13px}
+}
+@media print{
+.sidebar,.top,.no-print{display:none!important}
+.main{margin:0;width:100%}
+.ticket{display:block!important}
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+<aside class="sidebar">
+<div class="logo">🚗 ParkirKu</div>
+<div class="nav">
+<button class="active" onclick="page('dashboard',this)">🏠 Dashboard</button>
+<button onclick="page('masuk',this)">🚗 Kendaraan Masuk</button>
+<button onclick="page('keluar',this)">🚘 Kendaraan Keluar</button>
+<button onclick="page('data',this)">📋 Data Parkir</button>
+<button onclick="page('riwayat',this)">📊 Riwayat</button>
+<button onclick="page('pengaturan',this)">⚙️ Pengaturan</button>
+</div>
+</aside>
+
+<main class="main">
+
+<div class="top">
+<h1 id="title">Dashboard</h1>
+<div>👤 Petugas Parkir</div>
+</div>
+
+<!-- DASHBOARD -->
+<section id="dashboard" class="page active">
+
+<div class="cards">
+<div class="stat"><small>Sedang Parkir</small><b id="sParkir">0</b></div>
+<div class="stat"><small>Kendaraan Masuk</small><b id="sMasuk">0</b></div>
+<div class="stat"><small>Kendaraan Keluar</small><b id="sKeluar">0</b></div>
+<div class="stat"><small>Pendapatan</small><b id="sPendapatan">Rp0</b></div>
+</div>
+
+<div class="card">
+<h2>Selamat Datang 👋</h2>
+<p>Gunakan menu di samping untuk mengelola kendaraan masuk, keluar, data parkir, dan transaksi.</p>
+</div>
+
+<div class="card">
+<h2>Status Area Parkir</h2>
+<div class="cards">
+<div class="stat"><small>Total Slot</small><b id="totalSlot">50</b></div>
+<div class="stat"><small>Terisi</small><b id="slotTerisi">0</b></div>
+<div class="stat"><small>Tersedia</small><b id="slotTersedia">50</b></div>
+</div>
+</div>
+
+</section>
+
+<!-- MASUK -->
+<section id="masuk" class="page">
+
+<div class="card">
+<h2>🚗 Kendaraan Masuk</h2>
+
+<div class="grid">
+
+<div>
+<label>Nomor Tiket</label>
+<input id="ticket" readonly>
+
+<label>Nomor Plat</label>
+<input id="plat" placeholder="Contoh: B 1234 ABC">
+
+<label>Jenis Kendaraan</label>
+<select id="jenis">
+<option value="motor">Motor</option>
+<option value="mobil">Mobil</option>
+</select>
+
+<label>Area Parkir</label>
+<select id="area">
+<option>A1</option><option>A2</option><option>A3</option>
+<option>B1</option><option>B2</option><option>B3</option>
+</select>
+
+<label>Waktu Masuk</label>
+<input id="jamMasuk" type="datetime-local">
+</div>
+
+<div>
+<h3>📷 Scan Plat</h3>
+
+<button class="btn blue no-print" onclick="startCamera()">Aktifkan Kamera</button>
+<button class="btn red no-print" onclick="stopCamera()">Matikan</button>
+
+<video id="video" autoplay playsinline></video>
+<canvas id="canvas"></canvas>
+<img id="preview">
+
+<button class="btn green no-print" onclick="takePhoto()">📸 Ambil Foto</button>
+<button class="btn orange no-print" onclick="ocr()">🔎 Baca Plat</button>
+
+<div id="status" class="status">Kamera belum aktif.</div>
+</div>
+
+</div>
+
+<button class="btn green" onclick="simpanMasuk()">💾 Simpan Kendaraan Masuk</button>
+<button class="btn dark" onclick="resetMasuk()">Reset</button>
+
+</div>
+</section>
+
+<!-- KELUAR -->
+<section id="keluar" class="page">
+
+<div class="card">
+<h2>🚘 Kendaraan Keluar</h2>
+
+<label>Cari Nomor Plat / Tiket</label>
+<input id="cari" placeholder="Masukkan plat atau nomor tiket">
+
+<button class="btn blue" onclick="cariKendaraan()">🔎 Cari</button>
+
+<div id="detailKeluar"></div>
+</div>
+
+</section>
+
+<!-- DATA -->
+<section id="data" class="page">
+
+<div class="card">
+<h2>📋 Kendaraan Sedang Parkir</h2>
+
+<div style="overflow:auto">
+<table>
+<thead>
+<tr>
+<th>Tiket</th>
+<th>Plat</th>
+<th>Jenis</th>
+<th>Area</th>
+<th>Masuk</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody id="tableParkir"></tbody>
+</table>
+</div>
+
+</div>
+</section>
+
+<!-- RIWAYAT -->
+<section id="riwayat" class="page">
+
+<div class="card">
+<h2>📊 Riwayat Transaksi</h2>
+
+<div style="overflow:auto">
+<table>
+<thead>
+<tr>
+<th>Tiket</th>
+<th>Plat</th>
+<th>Masuk</th>
+<th>Keluar</th>
+<th>Durasi</th>
+<th>Total</th>
+</tr>
+</thead>
+<tbody id="tableRiwayat"></tbody>
+</table>
+</div>
+
+</div>
+</section>
+
+<!-- PENGATURAN -->
+<section id="pengaturan" class="page">
+
+<div class="card">
+<h2>⚙️ Pengaturan Tarif</h2>
+
+<label>Tarif Motor / Jam</label>
+<input type="number" id="tarifMotor" value="3000">
+
+<label>Tarif Mobil / Jam</label>
+<input type="number" id="tarifMobil" value="5000">
+
+<label>Total Slot Parkir</label>
+<input type="number" id="jumlahSlot" value="50">
+
+<button class="btn blue" onclick="simpanPengaturan()">💾 Simpan Pengaturan</button>
+</div>
+
+<div class="card">
+<h2>⚠️ Data</h2>
+<button class="btn red" onclick="hapusSemua()">Hapus Semua Data</button>
+</div>
+
+</section>
+
+</main>
+</div>
+
+<script>
+
+let parkir=JSON.parse(localStorage.getItem("parkir")||"[]");
+let riwayat=JSON.parse(localStorage.getItem("riwayat")||"[]");
+
+let settings=JSON.parse(
+localStorage.getItem("settings")||
+'{"motor":3000,"mobil":5000,"slot":50}'
+);
+
+let stream=null;
+let foto=false;
+
+function save(){
+localStorage.setItem("parkir",JSON.stringify(parkir));
+localStorage.setItem("riwayat",JSON.stringify(riwayat));
+localStorage.setItem("settings",JSON.stringify(settings));
+update();
+}
+
+function rupiah(n){
+return new Intl.NumberFormat("id-ID",{
+style:"currency",
+currency:"IDR",
+maximumFractionDigits:0
+}).format(n);
+}
+
+function page(id,btn){
+
+document.querySelectorAll(".page")
+.forEach(x=>x.classList.remove("active"));
+
+document.getElementById(id)
+.classList.add("active");
+
+document.querySelectorAll(".nav button")
+.forEach(x=>x.classList.remove("active"));
+
+if(btn)btn.classList.add("active");
+
+const names={
+dashboard:"Dashboard",
+masuk:"Kendaraan Masuk",
+keluar:"Kendaraan Keluar",
+data:"Data Parkir",
+riwayat:"Riwayat Transaksi",
+pengaturan:"Pengaturan"
+};
+
+document.getElementById("title").innerText=names[id];
+
+update();
+}
+
+function ticketBaru(){
+
+let n=Number(localStorage.getItem("ticketNo")||0)+1;
+
+localStorage.setItem("ticketNo",n);
+
+return "PKR-"+new Date().getFullYear()+"-"+String(n).padStart(5,"0");
+}
+
+function resetMasuk(){
+
+document.getElementById("ticket").value=ticketBaru();
+
+document.getElementById("plat").value="";
+
+document.getElementById("jamMasuk").value=
+new Date().toISOString().slice(0,16);
+
+document.getElementById("preview").style.display="none";
+
+foto=false;
+}
+
+function startCamera(){
+
+if(!window.isSecureContext){
+alert("Kamera membutuhkan HTTPS. Buka website melalui GitHub Pages.");
+return;
+}
+
+if(!navigator.mediaDevices){
+alert("Browser tidak mendukung kamera.");
+return;
+}
+
+navigator.mediaDevices.getUserMedia({
+video:{
+facingMode:{ideal:"environment"},
+width:{ideal:1280},
+height:{ideal:720}
+},
+audio:false
+})
+.then(s=>{
+stream=s;
+document.getElementById("video").srcObject=s;
+document.getElementById("video").style.display="block";
+document.getElementById("status").innerText="✅ Kamera aktif.";
+})
+.catch(e=>{
+alert("Kamera tidak bisa digunakan. Izinkan akses kamera di Chrome.");
+console.error(e);
+});
+}
+
+function stopCamera(){
+
+if(stream){
+stream.getTracks().forEach(x=>x.stop());
+stream=null;
+}
+
+document.getElementById("video").style.display="none";
+}
+
+function takePhoto(){
+
+if(!stream){
+alert("Aktifkan kamera terlebih dahulu.");
+return;
+}
+
+let video=document.getElementById("video");
+let canvas=document.getElementById("canvas");
+
+canvas.width=video.videoWidth;
+canvas.height=video.videoHeight;
+
+canvas.getContext("2d").drawImage(
+video,0,0,canvas.width,canvas.height
+);
+
+document.getElementById("preview").src=
+canvas.toDataURL("image/jpeg",.95);
+
+document.getElementById("preview").style.display="block";
+
+foto=true;
+
+document.getElementById("status").innerText=
+"Foto berhasil diambil. Tekan Baca Plat.";
+}
+
+async function ocr(){
+
+if(!foto){
+alert("Ambil foto plat terlebih dahulu.");
+return;
+}
+
+let status=document.getElementById("status");
+
+status.innerText="⏳ Membaca nomor plat...";
+
+try{
+
+let result=await Tesseract.recognize(
+document.getElementById("preview").src,
+"eng",
+{
+logger:m=>{
+if(m.status==="recognizing text"){
+status.innerText=
+"🔎 OCR "+Math.round(m.progress*100)+"%";
+}
+}
+}
+);
+
+let text=result.data.text
+.toUpperCase()
+.replace(/[^A-Z0-9 ]/g," ")
+.replace(/\s+/g," ")
+.trim();
+
+document.getElementById("plat").value=text;
+
+status.innerText=text?
+"✅ Hasil: "+text:
+"⚠️ Tidak terbaca, masukkan manual.";
+
+}catch(e){
+status.innerText="❌ OCR gagal.";
+}
+}
+
+function simpanMasuk(){
+
+let plat=document.getElementById("plat").value
+.trim().toUpperCase();
+
+if(!plat){
+alert("Nomor plat wajib diisi.");
+return;
+}
+
+if(parkir.length>=settings.slot){
+alert("Slot parkir penuh.");
+return;
+}
+
+let data={
+ticket:document.getElementById("ticket").value,
+plat:plat,
+jenis:document.getElementById("jenis").value,
+area:document.getElementById("area").value,
+masuk:document.getElementById("jamMasuk").value,
+status:"Parkir"
+};
+
+parkir.push(data);
+
+save();
+
+alert("✅ Kendaraan berhasil dicatat.");
+
+resetMasuk();
+page("data",document.querySelectorAll(".nav button")[3]);
+}
+
+function cariKendaraan(){
+
+let q=document.getElementById("cari").value
+.trim().toUpperCase();
+
+let data=parkir.find(x=>
+x.plat.includes(q)||x.ticket.includes(q)
+);
+
+let box=document.getElementById("detailKeluar");
+
+if(!data){
+box.innerHTML="<p>❌ Kendaraan tidak ditemukan.</p>";
+return;
+}
+
+let masuk=new Date(data.masuk);
+let keluar=new Date();
+
+let menit=Math.max(
+1,
+Math.ceil((keluar-masuk)/60000)
+);
+
+let jam=Math.ceil(menit/60);
+
+let tarif=settings[data.jenis];
+
+let total=jam*tarif;
+
+box.innerHTML=`
+
+<div class="card">
+
+<h3>🚗 Data Kendaraan</h3>
+
+<p><b>Tiket:</b> ${data.ticket}</p>
+<p><b>Plat:</b> ${data.plat}</p>
+<p><b>Jenis:</b> ${data.jenis}</p>
+<p><b>Area:</b> ${data.area}</p>
+<p><b>Masuk:</b> ${new Date(data.masuk).toLocaleString("id-ID")}</p>
+<p><b>Keluar:</b> ${keluar.toLocaleString("id-ID")}</p>
+<p><b>Durasi:</b> ${jam} jam</p>
+
+<div class="total">${rupiah(total)}</div>
+
+<button class="btn green"
+onclick="prosesKeluar('${data.ticket}')">
+💳 Bayar & Kendaraan Keluar
+</button>
+
+</div>
+`;
+}
+
+function prosesKeluar(ticket){
+
+let index=parkir.findIndex(x=>x.ticket===ticket);
+
+if(index<0)return;
+
+let data=parkir[index];
+
+let masuk=new Date(data.masuk);
+let keluar=new Date();
+
+let menit=Math.max(
+1,
+Math.ceil((keluar-masuk)/60000)
+);
+
+let jam=Math.ceil(menit/60);
+
+let total=jam*settings[data.jenis];
+
+let transaksi={
+...data,
+keluar:keluar.toISOString(),
+durasi:jam,
+total:total
+};
+
+riwayat.push(transaksi);
+
+parkir.splice(index,1);
+
+save();
+
+tampilkanKarcis(transaksi);
+
+alert(
+"Pembayaran berhasil.\nTotal: "+
+rupiah(total)
+);
+}
+
+function tampilkanKarcis(data){
+
+let w=window.open("","_blank");
+
+w.document.write(`
+<html>
+<head>
+<title>Karcis Parkir</title>
+<style>
+body{font-family:Arial;padding:30px}
+.ticket{border:2px dashed #555;padding:20px;max-width:400px}
+.total{font-size:28px;font-weight:bold}
+</style>
+</head>
+<body>
+<div class="ticket">
+<h2 style="text-align:center">KARCIS PARKIR</h2>
+<hr>
+<p>No Tiket: ${data.ticket}</p>
+<p>Plat: ${data.plat}</p>
+<p>Jenis: ${data.jenis}</p>
+<p>Area: ${data.area}</p>
+<p>Masuk: ${new Date(data.masuk).toLocaleString("id-ID")}</p>
+<p>Keluar: ${new Date(data.keluar).toLocaleString("id-ID")}</p>
+<p>Durasi: ${data.durasi} jam</p>
+<hr>
+<p>TOTAL BAYAR</p>
+<div class="total">${rupiah(data.total)}</div>
+<hr>
+<p style="text-align:center">Terima kasih</p>
+</div>
+<script>window.print()<\/script>
+</body>
+</html>
+`);
+
+w.document.close();
+}
+
+function update(){
+
+document.getElementById("sParkir").innerText=parkir.length;
+
+document.getElementById("sMasuk").innerText=
+parkir.length+riwayat.length;
+
+document.getElementById("sKeluar").innerText=
+riwayat.length;
+
+let pendapatan=
+riwayat.reduce((a,b)=>a+b.total,0);
+
+document.getElementById("sPendapatan").innerText=
+rupiah(pendapatan);
+
+document.getElementById("totalSlot").innerText=
+settings.slot;
+
+document.getElementById("slotTerisi").innerText=
+parkir.length;
+
+document.getElementById("slotTersedia").innerText=
+Math.max(0,settings.slot-parkir.length);
+
+let table=document.getElementById("tableParkir");
+
+table.innerHTML=parkir.map(x=>`
+<tr>
+<td>${x.ticket}</td>
+<td><b>${x.plat}</b></td>
+<td>${x.jenis}</td>
+<td>${x.area}</td>
+<td>${new Date(x.masuk).toLocaleString("id-ID")}</td>
+<td><span class="badge">Parkir</span></td>
+</tr>
+`).join("")||
+`<tr><td colspan="6">Tidak ada kendaraan.</td></tr>`;
+
+let rt=document.getElementById("tableRiwayat");
+
+rt.innerHTML=riwayat.slice().reverse().map(x=>`
+<tr>
+<td>${x.ticket}</td>
+<td>${x.plat}</td>
+<td>${new Date(x.masuk).toLocaleString("id-ID")}</td>
+<td>${new Date(x.keluar).toLocaleString("id-ID")}</td>
+<td>${x.durasi} jam</td>
+<td>${rupiah(x.total)}</td>
+</tr>
+`).join("")||
+`<tr><td colspan="6">Belum ada transaksi.</td></tr>`;
+
+}
+
+function simpanPengaturan(){
+
+settings.motor=
+Number(document.getElementById("tarifMotor").value)||3000;
+
+settings.mobil=
+Number(document.getElementById("tarifMobil").value)||5000;
+
+settings.slot=
+Number(document.getElementById("jumlahSlot").value)||50;
+
+save();
+
+alert("✅ Pengaturan disimpan.");
+}
+
+function hapusSemua(){
+
+if(!confirm("Yakin hapus semua data?"))return;
+
+parkir=[];
+riwayat=[];
+
+save();
+
+alert("Data berhasil dihapus.");
+}
+
+document.getElementById("tarifMotor").value=settings.motor;
+document.getElementById("tarifMobil").value=settings.mobil;
+document.getElementById("jumlahSlot").value=settings.slot;
+
+resetMasuk();
+update();
+
+</script>
+
+</body>
+</html>
